@@ -1,4 +1,4 @@
-import { nativeDump } from '../assets/native-input.js';
+import { nativeDump, guidKey } from '../assets/native-input.js';
 
 export function nativeGraphs(text) {
   const dump = nativeDump(text), modern = dump.reader_schema_version === 1;
@@ -15,6 +15,16 @@ export function nativeGraphs(text) {
     if (g.child_graph_count) graphWarnings.push({ code: 'unexpanded_native_subgraphs', count: g.child_graph_count });
     const pinId = p => p.pin_id ?? JSON.stringify([p.direction, p.internal_name ?? p.name]);
     const nodesById = new Map(g.nodes.map(n => [n.node_id, n]));
+    // GUID casing and hyphenation can vary between a declaration and its references.
+    const endpoints = new Map();
+    if (modern) for (const n of g.nodes) {
+      endpoints.set(guidKey(n.node_id), { node: n.node_id, pins: new Map(n.pins.map(p => [guidKey(p.pin_id), p.pin_id])) });
+    }
+    function endpoint(node, pin) {
+      if (!modern) return { node, pin };
+      const target = endpoints.get(guidKey(node));
+      return { node: target?.node ?? node, pin: target?.pins.get(guidKey(pin)) ?? pin };
+    }
     const graph = { name: g.name, path: g.path || null, owner: g.path?.split(':')[0] || dump.blueprint_path, warnings: graphWarnings,
       native_connection_count: g.connection_count ?? null,
       nodes: g.nodes.map(n => ({
@@ -31,10 +41,10 @@ export function nativeGraphs(text) {
             container: p.container ?? (modern ? 'None' : null), reference: p.is_reference ?? null, const: p.is_const ?? null },
           default_value: p.default_value ?? null, default_object: p.default_object ?? null, default_text: p.default_text ?? null,
           hidden: p.is_hidden ?? false, orphaned: p.is_orphaned ?? false,
-          parent_pin: p.parent_pin_id ? { node: n.node_id, pin: p.parent_pin_id } : null,
-          sub_pins: (p.sub_pin_ids || []).map(pin => ({ node: n.node_id, pin })),
+          parent_pin: p.parent_pin_id ? endpoint(n.node_id, p.parent_pin_id) : null,
+          sub_pins: (p.sub_pin_ids ?? []).map(pin => endpoint(n.node_id, pin)),
           links: (p.connected_to || []).flatMap(link => {
-            if (link.pin_id) return [{ node: link.node_id, pin: link.pin_id }];
+            if (link.pin_id) return [endpoint(link.node_id, link.pin_id)];
             const candidates = (nodesById.get(link.node_id)?.pins || []).filter(q =>
               (q.internal_name ?? q.name) === link.pin_name && q.direction !== p.direction);
             if (candidates.length !== 1) {

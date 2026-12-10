@@ -131,3 +131,25 @@ test('flow preserves both branch labels and input-key entries', () => {
   const g = parseText(input).graphs[0];
   assert.deepEqual(g.entries, ['Key_0']); assert.equal(g.nodes[0].title, 'Control+Nine');
 });
+
+test('cyclic execution graphs preserve layout and wire kinds in either node order', () => {
+  const first = node('A', 'K2Node_Event', ' NodePosX=-160\n NodePosY=48', [
+    pin(1, 'out', 'out', 'B ' + id(3)), pin(2, 'in', 'in', 'B ' + id(4))]);
+  const second = node('B', 'K2Node_CallFunction', '', [
+    pin(3, 'in', 'in', 'A ' + id(1), 'float'), pin(4, 'out', 'out', 'A ' + id(2))]);
+  for (const blocks of [[first, second], [second, first]]) {
+    const bundle = parseText(blocks.join('\n')), graph = bundle.graphs[0];
+    assert.deepEqual(graph.nodes.find(n => n.id === 'A').position, { x: -160, y: 48 });
+    assert.equal(graph.warnings.filter(w => w.code === 'exec_data_mismatch').length, 1);
+    assert.deepEqual(sliceEntry([graph], 'A').edges.map(e => e.kind), ['exec', 'exec']);
+    assert.equal(mermaid(bundle).match(/ -->/g).length, 2);
+    assert.match(flow(bundle), /out -> \[A\]\.in/);
+  }
+});
+
+test('clipboard nodes need a class and a nonempty object name for inspection', () => {
+  for (const header of ['Name="N"', 'Class=/Script/BlueprintGraph.K2Node_Event',
+    'Class=/Script/BlueprintGraph.K2Node_Event Name=""']) {
+    assert.throws(() => parseText('Begin Object ' + header + '\nEnd Object'), /line 1.*Class.*Name/);
+  }
+});

@@ -14,11 +14,11 @@ export function blueprintURL(input) {
   return url;
 }
 
-export function looksLikeBlueprint(text, depth = 0) {
+function checkShape(text, depth = 0) {
   if (typeof text !== 'string' || !text.trim() || text.length > INPUT_LIMIT || depth > 8 ||
       text.includes('\0') || text.trimStart().startsWith('{\\rtf')) return false;
   if (text.trimStart().startsWith('{')) {
-    try { nativeDump(text); return true; } catch { return false; }
+    nativeDump(text); return true;
   }
   // Function exports can wrap escaped clipboard text inside BPGraph NodesString.
   let wrapped = false;
@@ -27,7 +27,7 @@ export function looksLikeBlueprint(text, depth = 0) {
     if (!values.length) return false;
     for (const [, value] of values) {
       const raw = value.replace(/\\([\\"'nrt])/g, (_, c) => ({ n: '\n', r: '\r', t: '\t' }[c] ?? c));
-      if (!looksLikeBlueprint(raw, depth + 1)) return false;
+      if (!checkShape(raw, depth + 1)) return false;
     }
     wrapped = true;
   }
@@ -43,6 +43,10 @@ export function looksLikeBlueprint(text, depth = 0) {
     }
   }
   return nesting === 0 && (objects > 0 || wrapped);
+}
+
+export function looksLikeBlueprint(text) {
+  try { return checkShape(text); } catch { return false; }
 }
 
 export function inputProblem({ text = '', url = '', files = [] }) {
@@ -63,9 +67,9 @@ export function inputProblem({ text = '', url = '', files = [] }) {
     } else sources.push(file.text);
   }
   if (!url && !sources.length) return 'Add Blueprint text, files or a BlueprintUE link to continue.';
-  if (sources.some(source => !looksLikeBlueprint(source))) {
-    return 'Use complete Blueprint clipboard text, native graph JSON or a saved session.';
-  }
+  try {
+    if (sources.some(source => !checkShape(source))) return 'Use complete Blueprint clipboard text, native graph JSON or a saved session.';
+  } catch (error) { return error.message; }
   if (sources.length > 100 || sources.reduce((n, text) => n + bytes(text), 0) > INPUT_LIMIT) {
     return 'Use at most 100 sources totaling 32 MiB.';
   }
