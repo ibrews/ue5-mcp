@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseText, mergeBundles } from '../scripts/parser.mjs';
-import { compactBrief } from '../scripts/analysis.mjs';
+import { flow } from '../scripts/flow.mjs';
+import { analyze, compactBrief } from '../scripts/analysis.mjs';
 import { inputProblem } from '../assets/source-input.js';
 import { fileInput } from '../assets/native-input.js';
 import { BrowserReader } from '../web/engine.mjs';
@@ -93,4 +94,99 @@ test('FName None matches an omitted clipboard name and orphan warnings survive p
   assert.ok(result.graphs[0].topology_warnings.some(w => w.code === 'orphaned_pin'));
   g.nodes[0].pins[0].is_orphaned = false;
   assert.equal(compareNativeClipboard(JSON.stringify(dump)).equal, false);
+});
+
+test('split pins retain their relationships and reject malformed lists at intake', async () => {
+  const dump = fixture(), n = dump.graphs[0].nodes[1], p = n.pins[1];
+  p.sub_pin_ids = [id(22)];
+  n.pins[2].parent_pin_id = p.pin_id;
+  const reader = new BrowserReader(), good = await reader.ingest({ text: JSON.stringify(dump) });
+  const pins = reader.current.bundle.graphs[0].nodes[1].pins;
+  assert.deepEqual(pins[1].sub_pins, [{ node: n.node_id, pin: id(22) }]);
+  assert.deepEqual(pins[2].parent_pin, { node: n.node_id, pin: id(21) });
+  for (const bad of [id(22), null, false, 0, {}, [null], [''], ['invalid-guid']]) {
+    p.sub_pin_ids = bad;
+    const text = JSON.stringify({ result: { structuredContent: dump } });
+    const diagnostic = Array.isArray(bad) ? /sub_pin_ids entries must be a valid GUID/ : /sub_pin_ids must be an array/;
+    assert.match(inputProblem({ text }), diagnostic);
+    assert.throws(() => parseText(text), /Native graph JSON: .*sub_pin_ids/);
+    await assert.rejects(reader.ingest({ text }), /sub_pin_ids/);
+  }
+  assert.equal(reader.get(good.id).brief, good.brief);
+});
+
+test('native optional fields reject wrong types before normalization', () => {
+  const dump = fixture(), g = dump.graphs[0], n = g.nodes[0], p = n.pins[0];
+  const endpoint = p.connected_to[0];
+  for (const [target, keys, bad] of [
+    [dump, ['compilation_status', 'package_dirty'], {}],
+    [g, ['path', 'connection_count', 'child_graph_count', 'clipboard_text'], []],
+    [n, ['node_title', 'function_name', 'function_owner', 'variable_name', 'variable_scope',
+      'macro_path', 'comment', 'node_path'], {}],
+    [n, ['x', 'y', 'is_pure'], '0'],
+    [p, ['sub_type', 'sub_type_object', 'container', 'parent_pin_id', 'internal_name',
+      'default_value', 'default_object', 'default_text'], 9],
+    [p, ['is_const', 'is_reference', 'is_hidden', 'is_orphaned'], 'false'],
+    [endpoint, ['pin_id', 'node_id'], 'invalid-guid'],
+  ]) for (const key of keys) {
+    const original = target[key];
+    target[key] = bad;
+    assert.throws(() => parseText(JSON.stringify(dump)), new RegExp('Native graph JSON: .*' + key), key);
+    if (original === undefined) delete target[key]; else target[key] = original;
+  }
+  delete dump.reader_schema_version;
+  for (const target of [p, endpoint]) {
+    const original = target.pin_id;
+    target.pin_id = {};
+    assert.throws(() => parseText(JSON.stringify(dump)), /Native graph JSON: .*pin_id/);
+    target.pin_id = original;
+  }
+});
+
+test('malformed MCP content produces a validation diagnostic', () => {
+  for (const content of [[null], [null, { type: 'text', text: JSON.stringify(fixture()) }],
+    [{ type: 'text', text: {} }], [{ type: 'text', text: 'incomplete JSON' }]]) {
+    assert.throws(() => parseText(JSON.stringify({ result: { content } })), /Native graph JSON: .*content/i);
+  }
+});
+
+test('parity needs independent clipboard syntax and reports empty-graph discrepancies', () => {
+  const dump = fixture(), g = dump.graphs[0];
+  g.clipboard_text = JSON.stringify(dump);
+  assert.throws(() => compareNativeClipboard(JSON.stringify(dump)), /clipboard text/i);
+  Object.assign(g, { nodes: [], node_count: 0, clipboard_text: '' });
+  assert.equal(compareNativeClipboard(JSON.stringify(dump)).equal, false);
+  g.connection_count = 0;
+  assert.equal(compareNativeClipboard(JSON.stringify(dump)).equal, true);
+});
+
+test('legacy endpoint names containing separators stay distinct in flow and analysis', () => {
+  const data = (pin_id, direction, connected_to = []) => ({ pin_id, name: pin_id, type: 'float', direction, connected_to });
+  const nodes = [
+    { node_id: 'Source', node_class: 'K2Node_VariableGet', variable_name: 'Speed',
+      pins: [data('Out', 'Output', [{ node_id: 'A/B', pin_name: 'C' }])] },
+    { node_id: 'A/B', node_class: 'K2Node_CallFunction', pins: [data('C', 'Input', [{ node_id: 'Source', pin_name: 'Out' }])] },
+    { node_id: 'A', node_class: 'K2Node_CallFunction', pins: [data('B/C', 'Input')] },
+  ];
+  const bundle = parseText(JSON.stringify({ blueprint_path: 'BP', graphs: [{ name: 'Test', nodes }] }));
+  assert.match(flow(bundle), /\[A\] K2Node_CallFunction\(B\/C=<unset>\)/);
+  nodes[0].node_class = 'K2Node_Event';
+  for (const n of nodes) for (const p of n.pins) p.type = 'exec';
+  const analysis = analyze(parseText(JSON.stringify({ blueprint_path: 'BP', graphs: [{ name: 'Test', nodes }] })));
+  assert.deepEqual(analysis.findings.find(f => f.rule === 'unconnected_execution')?.nodes, ['A']);
+});
+
+test('version 1 resolves equivalent GUID spellings while preserving the original IDs', () => {
+  const dump = fixture(), g = dump.graphs[0], n = g.nodes[0], p = n.pins[0];
+  const format = s => s.toLowerCase().replace(/^(........)(....)(....)(....)(............)$/, '$1-$2-$3-$4-$5');
+  n.node_id = format(n.node_id);
+  p.pin_id = format(p.pin_id);
+  const graph = parseText(JSON.stringify(dump)).graphs[0];
+  assert.deepEqual(graph.warnings, []);
+  assert.deepEqual(graph.edges[0].from, { node: n.node_id, pin: p.pin_id });
+  n.pins.push({ ...p, pin_id: id(10) });
+  assert.throws(() => parseText(JSON.stringify(dump)), /duplicate pin/);
+  n.pins.pop();
+  g.nodes[1].node_id = id(1);
+  assert.throws(() => parseText(JSON.stringify(dump)), /duplicate node_id/);
 });

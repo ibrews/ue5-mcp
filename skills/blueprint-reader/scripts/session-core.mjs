@@ -5,7 +5,7 @@ export function sessionDocument(loaded) {
   if (!Array.isArray(loaded) || !loaded.length || loaded.length > 100) throw new Error('A session needs 1–100 sources.');
   let bytes = 0;
   const sources = loaded.map(item => {
-    if (typeof item.text !== 'string') throw new Error('Session source text must be a string.');
+    if (typeof item?.text !== 'string') throw new Error('Session source text must be a string.');
     bytes += byteLength(item.text);
     const source = {};
     for (const key of ['kind', 'name', 'title', 'url', 'ue_version'])

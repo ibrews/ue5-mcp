@@ -12,7 +12,7 @@ export async function loadSession(path) {
   const info = await stat(path);
   if (!info.isFile() || info.size > MAX_BYTES * 6 + 1024 * 1024) throw new Error('Invalid or oversized session file.');
   const doc = JSON.parse(await readFile(path, 'utf8'));
-  if (doc.kind !== 'blueprint-reader-session' || doc.schema_version !== 1) throw new Error('Unsupported session format.');
+  if (doc?.kind !== 'blueprint-reader-session' || doc.schema_version !== 1) throw new Error('Unsupported session format.');
   // Treat saved content as untrusted input: validate its shape and reparse the
   // original text in workers, instead of trusting stored graph claims.
   return sessionDocument(doc.sources).sources;

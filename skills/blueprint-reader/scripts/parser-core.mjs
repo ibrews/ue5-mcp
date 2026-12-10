@@ -112,6 +112,8 @@ export function extractBlocks(text, defaultLabel = 'Clipboard') {
 
 function pinReference(x) { return x ? { node: str(x.objectName), pin: str(x.pinGuid) } : null; }
 function nodeFromEntity(e, block) {
+  const cls = e.getClass(), id = str(e.Name);
+  if (!cls || !id) throw new Error(`Blueprint object at line ${block.wrapper_line ?? block.line} requires Class and Name.`);
   const rawPins = new Map();
   for (const line of block.raw.split('\n')) {
     const match = line.match(/^\s*CustomProperties\s+Pin\s*\((.*)\)\s*$/);
@@ -139,14 +141,13 @@ function nodeFromEntity(e, block) {
       parent_pin: pinReference(p.ParentPin), sub_pins: (p.SubPins?.values ?? []).map(pinReference),
     };
   });
-  const cls = e.getClass();
   const fn = str(e.FunctionReference?.MemberName || e.EventReference?.MemberName || e.CustomFunctionName);
   const variable = str(e.VariableReference?.MemberName);
   const macroPath = ref(e.MacroGraphReference?.MacroGraph);
   const input = str(e.InputKey || e.InputActionName || e.InputAxisName) || ref(e.InputAction);
   const modifiers = ['Control', 'Shift', 'Alt', 'Command'].filter(m => yes(e[`b${m}`])).join('+');
   return {
-    id: str(e.Name), guid: str(e.NodeGuid), class: cls,
+    id, guid: str(e.NodeGuid), class: cls,
     title: str(e.NodeTitle) || fn || variable || (input ? [modifiers, input].filter(Boolean).join('+') : '') || (macroPath ? short(macroPath) : '') || short(cls),
     function: fn || null, function_owner: ref(e.FunctionReference?.MemberParent || e.EventReference?.MemberParent) || null,
     variable: variable || null, variable_scope: str(e.VariableReference?.MemberScope) || null,
@@ -195,13 +196,13 @@ export function connectGraph(graph) {
     if (p.direction === other.pin.direction) { warn('same_direction_link', { from: source, to: target }); continue; }
     const from = p.direction === 'output' ? source : target, to = p.direction === 'output' ? target : source;
     const key = JSON.stringify([from.node, from.pin, to.node, to.pin]);
+    if (edges.has(key)) continue;
     const reciprocal = other.pin.links.some(l => l.node === n.id && l.pin === p.id);
-    const kind = p.type.category === 'exec' ? 'exec' : 'data';
+    const output = p.direction === 'output' ? p : other.pin;
+    const kind = output.type.category === 'exec' ? 'exec' : 'data';
     if ((p.type.category === 'exec') !== (other.pin.type.category === 'exec')) warn('exec_data_mismatch', { from, to });
-    if (!edges.has(key)) {
-      edges.set(key, { from, to, kind, reciprocal });
-      if (!reciprocal) warn('nonreciprocal_link', { from, to });
-    }
+    edges.set(key, { from, to, kind, reciprocal });
+    if (!reciprocal) warn('nonreciprocal_link', { from, to });
   }
   graph.edges = [...edges.values()];
   graph.entries = graph.nodes.filter(n => /K2Node_(?:.*Event|FunctionEntry|InputKey|InputAction|EnhancedInputAction|InputTouch)$/.test(short(n.class)) ||
