@@ -50,6 +50,18 @@ vercel deploy --prod --cwd dist-helper
 
 The Pages workflow builds/tests the helper artifact but does not deploy it: helper releases use the explicit Vercel CLI command above. Deploy a compatible helper before publishing a browser change that requires it. `version.json` on both hosts identifies the release when `GITHUB_SHA` is supplied. No Vercel token is embedded in the site or repository. For a fork, change `web/config.mjs` to your endpoint and `ALLOWED_ORIGIN` in `helper/handler.mjs` to your Pages origin, then rebuild both. Localhost raw/sample/file parsing works offline after assets load; localhost link imports need your own helper origin policy (the production helper only permits the live Pages origin).
 
+## Claude artifact edition
+
+`npm run build:artifact` writes one self-contained `dist-artifact/index.html` for publishing as a Claude artifact. It reuses `assets/app.js`, `assets/app.css` and the same worker engine; `artifact/build.mjs` fails if the wording or code it replaces has moved.
+
+The artifact frame blocks network requests and page-started downloads, so this edition differs in three ways:
+
+- No BlueprintUE link import. The page tells people to copy the Blueprint text and paste it, and its footer links to the browser edition for automatic imports.
+- **Copy full session** and **Copy findings JSON** replace the download links. Session and findings text are fetched from the worker right after a read, because a clipboard write must happen inside the click.
+- The worker starts from a blob URL, the page opens with the sample graph already read, and the stylesheet's fixed colors are routed through tokens for light and dark themes.
+
+Rebuild and republish the artifact after any change to the shared interface, parser or analysis. Check it over HTTP on localhost before publishing: Web Crypto and blob workers do not run from a `file:` URL.
+
 ## Validation
 
 The browser engine matches the Node output on 102 real upstream Blueprint node exports. Additional tests cover the shipped worker bundle without a DOM, Unicode hashes and byte caps, branch evidence, entry/node inspection, saved-source round trips, failed-import recovery and input limits. Helper tests cover origin/method/URL restrictions, redirect escapes, oversized streams, safe errors, timeout and rate-limit recovery. Browser tests verify link imports send only the URL and failed imports preserve the previous graph. Browser smoke checks also exercise the real controls, downloads and file chooser; Node tests alone do not establish browser UI behavior.

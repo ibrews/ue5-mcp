@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Blueprint Reader</title>
+<meta name="claude:search" content="Blueprint Reader turns Unreal Engine Blueprint clipboard text or native graph JSON into a plain-language overview, improvement tips with node evidence, and a short brief to paste into an AI assistant. Paste a graph or add files, then trace entry points and inspect exact nodes. A two-panel tool in teal and paper tones with light and dark themes. Also known as a Blueprint graph reader, UE5 Blueprint analyzer or Blueprint summarizer.">
+<link rel="icon" href="%ICON%" type="image/svg+xml">
+<style>
+/* Layout: masthead, short intro, then a two-column workspace (source left, report right) that stacks under 850px. */
+:root{--ink:#172b35;--muted:#586b72;--paper:#f4f3ed;--white:#fffef9;--line:#d4ddd8;--accent:#126257;--wash:#e7eeea;--orange:#ba562c;
+--accent-fill:#126257;--accent-fill-hover:#0c4c43;--field:#ffffff;--placeholder:#84918e;--zone:#eff3ee;--zone-line:#92a99c;--dot:#cbd9d3;--chip-line:#b1c9c1;--code-bg:#182e36;--code-ink:#e1eee8;--error:#a02f20;--focus:#d68a53;
+--font-display:Georgia,"Times New Roman",serif;--font-body:"Trebuchet MS","Segoe UI",sans-serif;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ink:#e3ece8;--muted:#9bafac;--paper:#0f191e;--white:#16242a;--line:#2b3d44;--accent:#6bcab7;--wash:#1d2f35;--orange:#e39468;
+--accent-fill:#1a7c6d;--accent-fill-hover:#218f7e;--field:#101b20;--placeholder:#6f8482;--zone:#1a2a30;--zone-line:#4a635f;--dot:#26383e;--chip-line:#3a5550;--code-bg:#0b1418;--code-ink:#d5e6df;--error:#f08a78;--focus:#e8a06c;color-scheme:dark}}
+:root[data-theme="dark"]{--ink:#e3ece8;--muted:#9bafac;--paper:#0f191e;--white:#16242a;--line:#2b3d44;--accent:#6bcab7;--wash:#1d2f35;--orange:#e39468;
+--accent-fill:#1a7c6d;--accent-fill-hover:#218f7e;--field:#101b20;--placeholder:#6f8482;--zone:#1a2a30;--zone-line:#4a635f;--dot:#26383e;--chip-line:#3a5550;--code-bg:#0b1418;--code-ink:#d5e6df;--error:#f08a78;--focus:#e8a06c;color-scheme:dark}
+/*BASE_CSS*/
+/* Artifact edition: route the stylesheet's fixed colors through tokens so both themes work. */
+body{font-family:var(--font-body)}h1,.empty h3,.stat strong{font-family:var(--font-display);text-wrap:balance}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,pre:focus-visible{outline-color:var(--focus)}
+textarea,input:not([type=file]),select{background:var(--field)}textarea::placeholder,input::placeholder{color:var(--placeholder)}
+.file-zone{border-color:var(--zone-line);background:var(--zone)}
+.primary{background:var(--accent-fill);border-color:var(--accent-fill)}.primary:hover{background:var(--accent-fill-hover)}
+.status.error{color:var(--error)}
+.empty{background-image:radial-gradient(var(--dot) .8px,transparent .8px)}
+.graph-art span{border-color:var(--chip-line);border-left-color:var(--accent);box-shadow:4px 4px 0 var(--wash)}
+pre{background:var(--code-bg);color:var(--code-ink)}
+.masthead{gap:16px}.brand{display:flex;align-items:center;white-space:nowrap}.brand .mark{background:none}
+.intro .actions{flex-wrap:wrap;margin-top:20px}.text-tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.text-tools .button{font-size:11px;padding:6px 11px}
+.result-footer .button,.result-footer button{font-size:12px}
+.page-footer{gap:16px;flex-wrap:wrap}.page-footer span{letter-spacing:0}.page-footer a{margin-right:14px}
+.stat strong{font-variant-numeric:tabular-nums}
+</style></head>
+<body>
+<header class="masthead"><span class="brand"><img class="mark" src="%ICON%" width="31" height="31" alt=""> Blueprint Reader</span><span class="local"><span aria-hidden="true">●</span> Parsing stays in this tab</span></header>
+<main>
+  <section class="intro"><p class="eyebrow">A FIELD GUIDE TO YOUR GRAPH</p><h1>Understand the graph.<br><em>Keep the context small.</em></h1><p>Paste an Unreal Blueprint export and add its macros. Get a readable overview, improvement tips with node evidence, and a short brief for your AI assistant.</p></section>
+  <div class="workspace">
+    <section class="source panel" aria-labelledby="source-title">
+      <div class="section-heading"><span class="number">01</span><h2 id="source-title">Bring a Blueprint</h2></div>
+      <form id="ingest-form">
+        <div class="mode" role="group" aria-label="Source type" hidden><button type="button" id="paste-mode" aria-pressed="true">Paste text</button><button type="button" id="link-mode" aria-pressed="false">BlueprintUE link</button></div>
+        <div id="paste-input"><label for="source-text">Blueprint clipboard text or native graph JSON</label><textarea id="source-text" rows="11" spellcheck="false" placeholder="Begin Object Class=/Script/BlueprintGraph…&#10;    …&#10;End Object"></textarea><div class="text-tools"><button type="button" class="button" id="clear-text">Clear</button><button type="button" class="button" id="try-example">Load the sample graph</button></div><p class="hint">Select nodes in Unreal and copy them, or paste a complete dump_blueprint_graph result. Include macro bodies under their own headings, or add them as files below. Have a BlueprintUE link? Open it, copy the Blueprint text and paste it here.</p></div>
+        <div id="link-input" hidden><label for="source-url">BlueprintUE source URL</label><input id="source-url" type="url" disabled></div>
+        <label class="file-zone" for="source-files"><span>Add graph files or a saved session</span><small>Main graph + macros · .txt, .md, native .json, .bp-session.json</small><input id="source-files" type="file" accept=".txt,.md,.json,.text" multiple></label>
+        <div class="file-info"><span id="file-status">No files selected</span><button id="clear-files" type="button" hidden>Clear</button></div>
+        <label for="budget">AI brief size</label><select id="budget"><option value="4000">Short · up to 4 KB</option><option value="8000" selected>Balanced · up to 8 KB</option><option value="16000">Detailed · up to 16 KB</option></select>
+        <button class="primary analyze" id="analyze" type="submit" disabled aria-describedby="input-hint">Read Blueprint <span aria-hidden="true">↗</span></button>
+        <p id="input-hint" class="hint" aria-live="polite">Add Blueprint text or files to continue.</p>
+        <p class="privacy">Your text and files stay in this browser tab. Nothing is uploaded and no AI is called. Up to 100 sources totaling 32 MiB. Copy the session before you close the tab.</p>
+        <p id="status" class="status" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+    <section class="result panel" aria-labelledby="result-title">
+      <div class="section-heading"><span class="number">02</span><h2 id="result-title">Read the signal</h2><span class="badge" id="result-badge">READY WHEN YOU ARE</span></div>
+      <div id="empty" class="empty"><div class="graph-art" aria-hidden="true"><span>Event</span><i>→</i><span>Action</span><i>→</i><span>Result</span></div><h3>Thousands of lines.<br>A useful starting point.</h3><p>Your overview, evidence-based tips and compact AI brief will appear here. Keep the complete export available for precise follow-up questions.</p><div class="empty-notes"><span>01 / What it does</span><span>02 / What to inspect</span><span>03 / What to test</span></div></div>
+      <div id="results" hidden>
+        <div id="stats" class="stats"></div>
+        <section class="overview"><p class="eyebrow">PLAIN-LANGUAGE OVERVIEW</p><p id="description"></p><p class="hint">Generated from visible operations and wiring. Project intent and runtime behavior may need more context.</p></section>
+        <div class="report-tabs" role="group" aria-label="Report view"><button type="button" data-view="tips" aria-pressed="true">Improvement tips <span id="tip-count"></span></button><button type="button" data-view="brief" aria-pressed="false">AI brief</button><button type="button" data-view="explore" aria-pressed="false">Explore</button></div>
+        <section id="tips-view" class="view"><div id="findings"></div><div class="dependencies"><h3>Missing context</h3><div id="dependencies"></div></div></section>
+        <section id="brief-view" class="view" hidden><div class="actions"><button id="copy-brief" type="button" class="primary">Copy AI brief</button></div><p id="brief-size" class="hint"></p><pre id="brief-text" tabindex="0"></pre><p class="hint">Share this brief first. Give your assistant the full session when it needs to inspect exact nodes.</p></section>
+        <section id="explore-view" class="view" hidden><label for="graph-select">Graph</label><select id="graph-select"></select><label for="entry-select">Entry point</label><select id="entry-select"></select><p id="entry-note" class="hint"></p><button id="trace" type="button" class="button">Trace this entry</button><label for="node-select">Or inspect an exact node ID</label><div class="inline-form"><input id="node-select" placeholder="K2Node_CallFunction_3"><button id="inspect" type="button" class="button">Inspect</button></div><pre id="trace-text" tabindex="0">Select an entry or a node to inspect its connections.</pre></section>
+        <footer class="result-footer"><button id="copy-session" type="button" class="button">Copy full session</button><button id="copy-analysis" type="button" class="button">Copy findings JSON</button><p class="hint">A session contains your original text, including private graph data. Paste it into a file named <b>something.bp-session.json</b> to reopen it here later. The brief is intentionally incomplete; the session keeps the full source.</p></footer>
+      </div>
+    </section>
+  </div>
+  <footer class="page-footer"><div>BLUEPRINT READER %VERSION% <span>· Static graph analysis · No editor changes · Alex Coulombe Presents</span></div><div><a href="https://ibrews.github.io/ue5-mcp/">Browser edition with BlueprintUE link import</a><a href="https://github.com/ibrews/ue5-mcp/tree/main/skills/blueprint-reader#readme">Codex / Claude skill</a><a href="https://github.com/ibrews/ue5-mcp">Source (MIT)</a></div></footer>
+</main>
+<script type="module">/*APP_JS*/</script>
+</body></html>

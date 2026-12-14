@@ -214,6 +214,8 @@ The suite includes 102 real UEBlueprint node exports. The opt-in live suite fetc
 
 **Binary asset evaluation:** [UnrealBPInspect v1.1.1 testing](references/unrealbpinspect-evaluation.md) found package-header failures in ten of twelve real UE 5.6–5.8 assets. Two early 5.6 assets using an older layout decoded, but same-asset clipboard parity is still unverified. Binary import remains unsupported. The linked report includes a repeatable local evaluation harness and the gates for a future adapter.
 
+`npm run build:web` builds the browser edition and `npm run build:artifact` builds a single-file edition for publishing as a Claude artifact; see [browser edition](references/browser-edition.md).
+
 Issues and PRs are welcome. Include the OS, Node version, command, observed error and a small export you have permission to share. Keep client assets, secrets and private project exports out of public issues and commits. Preserve exact node/pin identity and add a regression case for parser fixes.
 
 ## License and support

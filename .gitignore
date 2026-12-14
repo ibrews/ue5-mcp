@@ -4,4 +4,5 @@ node_modules/
 skills/blueprint-reader/work/
 skills/blueprint-reader/dist/
 skills/blueprint-reader/dist-helper/
+skills/blueprint-reader/dist-artifact/
 .vercel/

@@ -12,7 +12,8 @@
     "test:live": "node --test tests/live/*.test.mjs",
     "start": "node scripts/serve.mjs",
     "build:web": "node web/build.mjs",
-    "build:helper": "node helper/build.mjs"
+    "build:helper": "node helper/build.mjs",
+    "build:artifact": "node artifact/build.mjs"
   },
   "dependencies": {
     "entities": "6.0.1",
