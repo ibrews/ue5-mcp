@@ -14,9 +14,12 @@ const result = await build({
   minify: true, metafile: true, legalComments: 'linked',
   // The grammar needs css/html template values, not DOM rendering. Lit's SSR
   // html tag initializes without document; its public barrel loads HTMLElement.
-  alias: { lit: join(root, 'web/lit-tags.mjs'), 'lit-html': join(root, 'node_modules/lit-html/node/lit-html.js') },
+  // UEBlueprint imports Node's crypto when window is absent, which is every worker.
+  alias: { crypto: join(root, 'web/crypto-shim.mjs'), lit: join(root, 'web/lit-tags.mjs'), 'lit-html': join(root, 'node_modules/lit-html/node/lit-html.js') },
 });
 if (Object.keys(result.metafile.inputs).some(x => x.startsWith('node:'))) throw new Error('Node dependency leaked into the browser build.');
+// A missing alias target is skipped without an error, so check the result.
+if (!Object.keys(result.metafile.inputs).some(x => x.endsWith('web/crypto-shim.mjs'))) throw new Error('The crypto shim was not bundled.');
 let html = await readFile(join(root, 'assets/index.html'), 'utf8');
 const replace = (a, b) => { if (!html.includes(a)) throw new Error('Web template marker changed: ' + a); html = html.replace(a, b); };
 replace('<title>', '<meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\'; style-src \'self\'; worker-src \'self\'; connect-src ' + new URL(FETCH_HELPER).origin + '; img-src \'self\' data:; object-src \'none\'; base-uri \'none\'; form-action \'none\'"><meta name="description" content="Read Unreal Blueprint exports in your browser. Get a compact AI brief, improvement tips and node evidence. Free and MIT licensed."><title>');
