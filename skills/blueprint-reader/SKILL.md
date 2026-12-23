@@ -1,7 +1,7 @@
 ---
 name: blueprint-reader
 license: MIT
-description: Read, explain, trace, debug, and plan edits to Unreal Engine Blueprint graphs from blueprintue.com links or raw Begin Object / End Object clipboard text, including attached text documents and macro bodies. Generate a compact AI brief, plain-language overview, evidence-based improvement tips, or a local paste/link page. Use when asked what a Blueprint does, which nodes or pins to change, how events/data flow, or to inspect a BlueprintUE link. Works offline for files; no running Unreal editor required.
+description: Read, explain, trace, debug, and plan edits to Unreal Engine Blueprint graphs from blueprintue.com links, raw Begin Object / End Object clipboard text, or native dump_blueprint_graph JSON, including attached text documents and macro bodies. Generate a compact AI brief, plain-language overview, evidence-based improvement tips, or a local paste/link page. Use when asked what a Blueprint does, which nodes or pins to change, how events/data flow, or to inspect a BlueprintUE link or native graph dump. Works offline for files; no running Unreal editor required.
 ---
 
 # Blueprint reader
@@ -41,6 +41,15 @@ For pasted text, write a local text file using the file tool, or pipe the litera
 `--format analysis` returns structured descriptions, findings with node evidence and suggested runtime checks, and missing macro dependencies. Descriptions are conservative templates from visible node names and types; the assistant supplies project-specific interpretation. Checks cover identical branch destinations, certain constant motion increments reachable from Tick, recurring heavy operations, disconnected execution inputs, and large graphs. They are prompts for review, not a comprehensive lint or a correctness verdict. Same-graph unambiguous self calls are followed for Tick checks; other function/macro bodies remain unknown.
 
 `--format summary` retains the detailed inventory. `--format flow` abbreviates pure expressions to six levels, 100 expansions per statement, 16 arguments and 240 characters per displayed value, with explicit notices. It retains exact branch/output labels. It is static adjacency, not a scheduler or executable pseudocode. Sequence, loop, latent callback and replicated execution semantics require reasoning about node classes. `--format mermaid` emits a diagram; use an entry slice for a manageable view. `--limit` caps sections with explicit omission counts. JSON is complete for the selected scope; `--include-raw` retains node text as well.
+
+## Native graph JSON
+
+Native `dump_blueprint_graph` JSON also works as an input file or pasted text.
+Read source warnings before explaining it: legacy exports omit hidden pins and
+semantic metadata. Full MCP responses are accepted; continuation chunks must be
+reassembled first. `--format raw` for a native node is original JSON, **not**
+pasteable Unreal clipboard code. See [native editor integration](references/editor-integration.md)
+for paired clipboard checks and GUID-based diff limits.
 
 ## Plan modifications
 

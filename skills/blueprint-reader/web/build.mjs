@@ -14,9 +14,12 @@ const result = await build({
   minify: true, metafile: true, legalComments: 'linked',
   // The grammar needs css/html template values, not DOM rendering. Lit's SSR
   // html tag initializes without document; its public barrel loads HTMLElement.
-  alias: { lit: join(root, 'web/lit-tags.mjs'), 'lit-html': join(root, 'node_modules/lit-html/node/lit-html.js'), crypto: join(root, 'web/crypto.mjs') },
+  // UEBlueprint imports Node's crypto when window is absent, which is every worker.
+  alias: { crypto: join(root, 'web/crypto-shim.mjs'), lit: join(root, 'web/lit-tags.mjs'), 'lit-html': join(root, 'node_modules/lit-html/node/lit-html.js') },
 });
 if (Object.keys(result.metafile.inputs).some(x => x.startsWith('node:'))) throw new Error('Node dependency leaked into the browser build.');
+// A missing alias target is skipped without an error, so check the result.
+if (!Object.keys(result.metafile.inputs).some(x => x.endsWith('web/crypto-shim.mjs'))) throw new Error('The crypto shim was not bundled.');
 // Git may check the shared HTML out with CRLF on Windows; template markers use LF.
 let html = (await readFile(join(root, 'assets/index.html'), 'utf8')).replace(/\r\n/g, '\n');
 const replace = (a, b) => { if (!html.includes(a)) throw new Error('Web template marker changed: ' + a); html = html.replace(a, b); };

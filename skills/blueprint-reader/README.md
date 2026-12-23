@@ -24,6 +24,27 @@ Open the [live browser edition](https://ibrews.github.io/ue5-mcp/) and click **T
 
 Parsing, analysis and source hashing run in a browser worker. Pasted text and files are never uploaded. For a link import, our Vercel helper receives the URL and retrieves its export from BlueprintUE; it extracts text but does not analyze graphs, call AI, save exports or cache responses. GitHub Pages and Vercel's ordinary access logging still applies, so use paste/files for sensitive source. There are no analytics or external fonts. Automatic imports allow up to 4 MiB of JSON response; paste/files allow 32 MiB of decoded text. Save the full session before closing or reloading: data is kept in tab memory, not automatically stored.
 
+## Native editor graph JSON
+
+Paste or upload a complete `dump_blueprint_graph` result to get the same compact
+brief, findings and focused node inspection. Raw payloads and complete MCP
+envelopes work. Truncated responses are rejected; retrieve every continuation
+chunk first. Older dumps import with an explicit warning about missing hidden
+pins and semantic metadata.
+
+With a supporting editor bridge, `include_clipboard:true` captures both native
+JSON and original Unreal clipboard text for each graph. Run
+`node scripts/native-parity.mjs paired-dump.json` to compare their node/pin IDs,
+wires and selected defaults. This is a comparison of the **same loaded graph**,
+not proof of saved `.uasset` parity or runtime correctness. Native node `--format
+raw` output is JSON and cannot be pasted back into Unreal. See
+[the editor workflow](references/editor-integration.md).
+
+Validated on four real Blueprints loaded in UE 5.8.4: 8 graphs, 170 nodes, 551
+pins and 136 wires match their paired clipboard exports. Graph defects remain
+visible even when both representations agree. See [validation results and
+limits](references/native-validation.md).
+
 ## 1. Install once
 
 You need **Git** and **Node.js 20 or newer** (`node --version`). The commands below install the same reader for Codex and Claude Code. Run them in your terminal, not inside a chat message.
@@ -194,6 +215,8 @@ npm run test:live
 The suite includes 102 real UEBlueprint node exports. The opt-in live suite fetches the public dialogue example, which can change or disappear. `BLUEPRINT_ACCEPTANCE_FILE` enables an additional private camera-sample test used during development; contributors do not need that private file to run the normal suite. See [format and provenance](references/format.md) for schema details and recorded platform validation.
 
 **Binary asset evaluation:** [UnrealBPInspect v1.1.1 testing](references/unrealbpinspect-evaluation.md) found package-header failures in ten of twelve real UE 5.6–5.8 assets. Two early 5.6 assets using an older layout decoded, but same-asset clipboard parity is still unverified. Binary import remains unsupported. The linked report includes a repeatable local evaluation harness and the gates for a future adapter.
+
+`npm run build:web` builds the browser edition and `npm run build:artifact` builds a single-file edition for publishing as a Claude artifact; see [browser edition](references/browser-edition.md).
 
 Issues and PRs are welcome. Include the OS, Node version, command, observed error and a small export you have permission to share. Keep client assets, secrets and private project exports out of public issues and commits. Preserve exact node/pin identity and add a regression case for parser fixes.
 
