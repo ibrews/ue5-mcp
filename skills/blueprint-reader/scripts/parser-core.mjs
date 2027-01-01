@@ -1,5 +1,7 @@
 import { byteLength } from './text.mjs';
 import { nativeGraphs } from './native-graph.mjs';
+import { fields, unquote, quotedAtEnd, readWrapper } from '../assets/source-input.js';
+export { fields, unquote };
 import ObjectEntity from 'ueblueprint/js/entity/ObjectEntity.js';
 import initializeSerializerFactory from 'ueblueprint/js/serialization/initializeSerializerFactory.js';
 
@@ -10,37 +12,14 @@ const ref = x => x?.path || x?.type || '';
 const yes = x => str(x?.value ?? x).toLowerCase() === 'true';
 const short = x => x.split(/[./:]/).at(-1);
 
-// Used for document wrappers and exact literal preservation. Node syntax is parsed
-// by UEBlueprint, not by regex. Keep quoted commas and nested values intact.
-export function fields(text) {
-  const result = Object.create(null);
-  let start = 0, quote = '', depth = 0;
-  const add = end => {
-    const s = text.slice(start, end).trim(), eq = s.indexOf('=');
-    if (eq > 0) result[s.slice(0, eq).trim()] = s.slice(eq + 1).trim();
-  };
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (quote) {
-      if (c === '\\') i++;
-      else if (c === quote) quote = '';
-    } else if (c === '"' || c === "'") quote = c;
-    else if (c === '(') depth++;
-    else if (c === ')') depth--;
-    else if (c === ',' && depth === 0) { add(i); start = i + 1; }
-  }
-  add(text.length);
-  return result;
-}
-
-export function unquote(s = '') {
-  if (!s.startsWith('"') || !s.endsWith('"')) return s;
-  return s.slice(1, -1).replace(/\\([\\"'nrt])/g, (_, c) => ({ n: '\n', r: '\r', t: '\t' }[c] ?? c));
-}
-
 function checkInput(text) {
   if (byteLength(text) > MAX_BYTES) throw new Error('Input exceeds the 32 MiB limit; split the document by graph.');
   if (text.includes('\0')) throw new Error('Binary input is unsupported. Supply Blueprint clipboard text, not a .uasset.');
+}
+
+// A heading can contain an unmatched quote (e.g. 12" monitor). Give each
+// object or wrapper its own quote and nesting state, independent of prose.
+function checkSyntax(text) {
   // UEBlueprint assigns parsed property keys onto objects. Reject unsafe property
   // segments before entering its grammar; quoted string contents remain data.
   let outside = '', quote = '', depth = 0;
@@ -71,16 +50,19 @@ export function extractBlocks(text, defaultLabel = 'Clipboard') {
   checkInput(text);
   const lines = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n');
   const blocks = [], warnings = [];
-  let start = -1, depth = 0, label = defaultLabel, section = 0, intervening = false;
+  let start = -1, depth = 0, label = defaultLabel, section = 0, intervening = false, quoted = false;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
+    if (depth) {
+      const continuation = quoted;
+      quoted = quotedAtEnd(line, quoted);
+      if (continuation) continue;
+    }
     if (start < 0 && /^\s*BPGraph\s*\(/.test(line)) {
-      let wrapper = line.trim(), end = i;
-      while (!/\)\s*$/.test(wrapper) && ++end < lines.length) wrapper += '\n' + lines[end];
-      if (end >= lines.length) throw new Error(`Unterminated BPGraph wrapper at line ${i + 1}.`);
-      const f = fields(wrapper.slice(wrapper.indexOf('(') + 1, wrapper.lastIndexOf(')')));
-      if (!f.NodesString) throw new Error(`BPGraph at line ${i + 1} has no NodesString.`);
+      const { data: f, end } = readWrapper(lines, i);
+      checkSyntax(lines.slice(i, end + 1).join('\n'));
       const nested = extractBlocks(unquote(f.NodesString), unquote(f.GraphName) || label);
+      if (blocks.length + nested.blocks.length > 20000) throw new Error('More than 20,000 objects; split the input by graph.');
       section++;
       for (const b of nested.blocks) blocks.push({ ...b, section, wrapper_line: i + 1,
         label: unquote(f.GraphName) || label, wrapper: { graph_type: f.GraphType, original_blueprint: unquote(f.OriginalBlueprint) } });
@@ -93,7 +75,9 @@ export function extractBlocks(text, defaultLabel = 'Clipboard') {
     } else if (/^\s*End Object\s*$/.test(line)) {
       if (depth === 0) throw new Error(`Unexpected End Object at line ${i + 1}.`);
       if (--depth === 0) {
-        blocks.push({ raw: lines.slice(start, i + 1).join('\n'), line: start + 1, end_line: i + 1, label, section });
+        const raw = lines.slice(start, i + 1).join('\n');
+        checkSyntax(raw);
+        blocks.push({ raw, line: start + 1, end_line: i + 1, label, section });
         start = -1;
       }
     } else if (start < 0) {
@@ -110,18 +94,29 @@ export function extractBlocks(text, defaultLabel = 'Clipboard') {
   return { blocks, warnings };
 }
 
-function pinReference(x) { return x ? { node: str(x.objectName), pin: str(x.pinGuid) } : null; }
-function nodeFromEntity(e, block) {
-  const rawPins = new Map();
-  for (const line of block.raw.split('\n')) {
-    const match = line.match(/^\s*CustomProperties\s+Pin\s*\((.*)\)\s*$/);
+// Literal defaults and raw property strings must respect the same quotation
+// boundaries as the block scanner. Continuation lines are never new fields.
+export function rawNodeFields(raw) {
+  const rawPins = new Map(), properties = Object.create(null);
+  const lines = raw.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const start = i;
+    let quoted = quotedAtEnd(lines[i], false);
+    while (quoted && i + 1 < lines.length) quoted = quotedAtEnd(lines[++i], quoted);
+    const line = start === i ? lines[i] : lines.slice(start, i + 1).join('\n');
+    const match = line.match(/^\s*CustomProperties\s+Pin\s*\((.*)\)\s*$/s);
     if (match) { const f = fields(match[1]); rawPins.set(f.PinId, f); }
-  }
-  const properties = Object.create(null);
-  for (const line of block.raw.split('\n')) {
-    const m = line.match(/^\s*([\w.]+(?:\(\d+\))?)=(.*)$/);
+    const m = line.match(/^\s*([\w.]+(?:\(\d+\))?)=(.*)$/s);
     if (m) properties[m[1]] = m[2];
   }
+  return { rawPins, properties };
+}
+
+function pinReference(x) { return x ? { node: str(x.objectName), pin: str(x.pinGuid) } : null; }
+function nodeFromEntity(e, block) {
+  const cls = e.getClass(), id = str(e.Name);
+  if (!cls || !id) throw new Error(`Blueprint object at line ${block.wrapper_line ?? block.line} requires Class and Name.`);
+  const { rawPins, properties } = rawNodeFields(block.raw);
   const customProperties = e.CustomProperties?.values ?? [];
   const pins = customProperties.filter(p => p.lookbehind === 'Pin').map(p => {
     const id = str(p.PinId), original = rawPins.get(id) ?? {};
@@ -139,14 +134,13 @@ function nodeFromEntity(e, block) {
       parent_pin: pinReference(p.ParentPin), sub_pins: (p.SubPins?.values ?? []).map(pinReference),
     };
   });
-  const cls = e.getClass();
   const fn = str(e.FunctionReference?.MemberName || e.EventReference?.MemberName || e.CustomFunctionName);
   const variable = str(e.VariableReference?.MemberName);
   const macroPath = ref(e.MacroGraphReference?.MacroGraph);
   const input = str(e.InputKey || e.InputActionName || e.InputAxisName) || ref(e.InputAction);
   const modifiers = ['Control', 'Shift', 'Alt', 'Command'].filter(m => yes(e[`b${m}`])).join('+');
   return {
-    id: str(e.Name), guid: str(e.NodeGuid), class: cls,
+    id, guid: str(e.NodeGuid), class: cls,
     title: str(e.NodeTitle) || fn || variable || (input ? [modifiers, input].filter(Boolean).join('+') : '') || (macroPath ? short(macroPath) : '') || short(cls),
     function: fn || null, function_owner: ref(e.FunctionReference?.MemberParent || e.EventReference?.MemberParent) || null,
     variable: variable || null, variable_scope: str(e.VariableReference?.MemberScope) || null,
@@ -175,6 +169,43 @@ function graphIdentity(node, block) {
 }
 
 const endpointKey = p => JSON.stringify([p.node, p.pin]);
+// Split relationships are local metadata, never wires. Keep damaged exports
+// inspectable and walk parent chains iteratively, even on cyclic input.
+function checkSplitPins(node, warn) {
+  if (!node.pins.some(p => p.parent_pin || p.sub_pins.length)) return;
+  const pins = new Map(node.pins.map(p => [p.id, p]));
+  // Native GUIDs are already resolved by the adapter and legacy IDs are
+  // opaque. For clipboard pins only, allow an unambiguous case-only match.
+  const clipboardGuids = new Map();
+  if (node.source?.line != null) for (const p of node.pins) {
+    if (!/^[a-f0-9]{32}$/i.test(p.id)) continue;
+    const key = p.id.toUpperCase();
+    clipboardGuids.set(key, clipboardGuids.has(key) ? null : p);
+  }
+  const localPin = ref => ref?.node === node.id &&
+    (pins.get(ref.pin) ?? clipboardGuids.get(ref.pin.toUpperCase()));
+  const parents = new Map();
+  const invalid = (p, target, reason) => warn('invalid_split_pin', { node: node.id, pin: p.id, target, reason });
+  for (const p of node.pins) for (const target of p.sub_pins) {
+    const child = localPin(target);
+    if (!child) invalid(p, target, 'missing child');
+    else if (localPin(child.parent_pin) !== p) invalid(p, target, 'inconsistent child');
+    else if (parents.has(child)) invalid(p, target, 'duplicate child');
+    else parents.set(child, p);
+  }
+  const done = new Set();
+  for (const p of node.pins) {
+    if (p.parent_pin && !parents.has(p)) invalid(p, p.parent_pin, 'missing or inconsistent parent');
+    if (!parents.has(p) || done.has(p)) continue;
+    const path = new Set();
+    for (let q = p; q && !done.has(q); q = parents.get(q)) {
+      if (path.has(q)) { invalid(q, q.parent_pin, 'cycle'); break; }
+      path.add(q);
+    }
+    for (const q of path) done.add(q);
+  }
+}
+
 export function connectGraph(graph) {
   const index = new Map(), edges = new Map(), names = new Set();
   const warn = (code, detail) => graph.warnings.push({ code, ...detail });
@@ -185,9 +216,17 @@ export function connectGraph(graph) {
       if (!p.id) throw new Error(`Missing PinId on ${n.id}.`);
       const key = endpointKey({ node: n.id, pin: p.id });
       if (index.has(key)) throw new Error(`Duplicate pin ${p.id} within ${n.id}.`);
-      index.set(key, { node: n, pin: p });
+      // Index declarations once. A high fan-out pin may be visited last.
+      const targets = new Set();
+      for (const target of p.links) {
+        const link = endpointKey(target);
+        if (targets.has(link)) warn('duplicate_link', { from: { node: n.id, pin: p.id }, to: target });
+        targets.add(link);
+      }
+      index.set(key, { node: n, pin: p, targets });
       if (p.orphaned) warn('orphaned_pin', { node: n.id, pin: p.id });
     }
+    checkSplitPins(n, warn);
   }
   for (const n of graph.nodes) for (const p of n.pins) for (const target of p.links) {
     const source = { node: n.id, pin: p.id }, other = index.get(endpointKey(target));
@@ -195,13 +234,13 @@ export function connectGraph(graph) {
     if (p.direction === other.pin.direction) { warn('same_direction_link', { from: source, to: target }); continue; }
     const from = p.direction === 'output' ? source : target, to = p.direction === 'output' ? target : source;
     const key = JSON.stringify([from.node, from.pin, to.node, to.pin]);
-    const reciprocal = other.pin.links.some(l => l.node === n.id && l.pin === p.id);
-    const kind = p.type.category === 'exec' ? 'exec' : 'data';
+    if (edges.has(key)) continue;
+    const reciprocal = other.targets.has(endpointKey(source));
+    const output = p.direction === 'output' ? p : other.pin;
+    const kind = output.type.category === 'exec' ? 'exec' : 'data';
     if ((p.type.category === 'exec') !== (other.pin.type.category === 'exec')) warn('exec_data_mismatch', { from, to });
-    if (!edges.has(key)) {
-      edges.set(key, { from, to, kind, reciprocal });
-      if (!reciprocal) warn('nonreciprocal_link', { from, to });
-    }
+    edges.set(key, { from, to, kind, reciprocal });
+    if (!reciprocal) warn('nonreciprocal_link', { from, to });
   }
   graph.edges = [...edges.values()];
   graph.entries = graph.nodes.filter(n => /K2Node_(?:.*Event|FunctionEntry|InputKey|InputAction|EnhancedInputAction|InputTouch)$/.test(short(n.class)) ||
@@ -221,7 +260,11 @@ export function resolveMacros(bundle) {
     let candidates = bundle.graphs.filter(g => g.path && g.path === absolute);
     let match = absolute === node.macro.path ? 'exact_path' : 'relative_path';
     if (!candidates.length) {
-      candidates = bundle.graphs.filter(g => g.kind === 'macro' && !g.path && g.name === node.macro.name);
+      // Heading-only clipboard bodies can lack an owner. Native bodies can
+      // still identify their Blueprint even when the graph path is absent.
+      const owner = absolute.includes(':') ? absolute.split(':')[0] : node.macro.blueprint;
+      candidates = bundle.graphs.filter(g => g.kind === 'macro' && !g.path && g.name === node.macro.name &&
+        (!owner || !g.owner || owner === g.owner));
       match = 'unique_name';
     }
     if (candidates.length === 1) node.macro = { ...node.macro, graph_id: candidates[0].id, match };
@@ -234,6 +277,7 @@ export function parseTextWithDigest(text, source, digest) {
   if (!/^[a-f0-9]{64}$/.test(digest)) throw new Error('A SHA-256 source digest is required.');
   checkInput(text);
   if (text.trimStart().startsWith('{')) {
+    checkSyntax(text);
     const { graphs, warnings } = nativeGraphs(text), id = source.id || 's1';
     for (const [i, g] of graphs.entries()) {
       connectGraph(Object.assign(g, { id: `${id}:g${i + 1}`, source_id: id }));

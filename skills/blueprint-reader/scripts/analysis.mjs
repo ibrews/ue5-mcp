@@ -1,4 +1,4 @@
-import { statistics } from './report.mjs';
+import { statistics, pinKey } from './report.mjs';
 import { byteLength, utf8 } from './text.mjs';
 
 const label = (value, max = 140) => String(value ?? '').replace(/[\r\n\t]+/g, ' ').slice(0, max);
@@ -64,9 +64,9 @@ export function analyze(bundle) {
   for (const g of bundle.graphs) {
     const nodes = new Map(g.nodes.map(n => [n.id, n])), exec = outgoing(g, 'exec');
     const incoming = new Map();
-    for (const e of g.edges) incoming.set(`${e.to.node}/${e.to.pin}`, [...(incoming.get(`${e.to.node}/${e.to.pin}`) || []), e]);
+    for (const e of g.edges) incoming.set(pinKey(e.to.node, e.to.pin), [...(incoming.get(pinKey(e.to.node, e.to.pin)) || []), e]);
     const upstream = (n, p) => {
-      const edges = p && incoming.get(`${n.id}/${p.id}`);
+      const edges = p && incoming.get(pinKey(n.id, p.id));
       return edges?.length === 1 ? nodes.get(edges[0].from.node) : null;
     };
     const add = (rule, title, detail, suggestion, validation, evidence, level = 'review') => findings.push({
@@ -85,7 +85,7 @@ export function analyze(bundle) {
         dependencies.get(key).calls++;
       }
       if (!/K2Node_IfThenElse$/.test(n.class)) continue;
-      const targets = pin => (exec.get(n.id) || []).filter(e => e.from.pin === pin?.id).map(e => `${e.to.node}.${e.to.pin}`).sort();
+      const targets = pin => (exec.get(n.id) || []).filter(e => e.from.pin === pin?.id).map(e => pinKey(e.to.node, e.to.pin)).sort();
       const a = targets(n.pins.find(p => p.direction === 'output' && p.name === 'then'));
       const b = targets(n.pins.find(p => p.direction === 'output' && p.name === 'else'));
       if (a.length && JSON.stringify(a) === JSON.stringify(b)) add('identical_branch_targets', 'Both branch outcomes enter the same destination',
@@ -113,7 +113,7 @@ export function analyze(bundle) {
     }
     const islands = g.nodes.filter(n => !g.entries.includes(n.id) && /K2Node_(?:CallFunction|DynamicCast|VariableSet|IfThenElse)$/.test(n.class) &&
       n.pins.some(p => p.direction === 'input' && p.type.category === 'exec') &&
-      !n.pins.some(p => p.direction === 'input' && p.type.category === 'exec' && incoming.has(`${n.id}/${p.id}`)));
+      !n.pins.some(p => p.direction === 'input' && p.type.category === 'exec' && incoming.has(pinKey(n.id, p.id))));
     if (islands.length && g.entries.length) add('unconnected_execution', 'Some execution nodes have no incoming wire in this export',
       `${islands.length} nodes have an execution input without an incoming connection. They may be intentional leftovers or part of an incomplete selection.`,
       'Inspect the listed nodes before reconnecting or removing them; do not assume all disconnected nodes are mistakes.',

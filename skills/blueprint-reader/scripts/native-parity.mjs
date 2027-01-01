@@ -26,12 +26,16 @@ export function compareNativeClipboard(text) {
   const native = parseText(text);
   const graphs = dump.graphs.map((g, i) => {
     if (typeof g.clipboard_text !== 'string') throw new Error(`Missing clipboard_text for ${g.name}; export with include_clipboard:true.`);
-    if (!g.nodes.length && !g.clipboard_text.trim()) return { name: g.name, nodes: 0, pins: 0, wires: 0, equal: true };
-    const clipboard = parseText(g.clipboard_text);
-    if (clipboard.graphs.length !== 1) throw new Error(`Expected one clipboard graph for ${g.name}; found ${clipboard.graphs.length}.`);
-    const a = topology(native.graphs[i]), b = topology(clipboard.graphs[0]);
+    let clipboardGraph = { nodes: [], edges: [], warnings: [] };
+    if (g.nodes.length || g.clipboard_text.trim()) {
+      if (g.clipboard_text.trimStart().startsWith('{')) throw new Error(`Expected Unreal clipboard text for ${g.name}.`);
+      const clipboard = parseText(g.clipboard_text);
+      if (clipboard.graphs.length !== 1) throw new Error(`Expected one clipboard graph for ${g.name}; found ${clipboard.graphs.length}.`);
+      [clipboardGraph] = clipboard.graphs;
+    }
+    const a = topology(native.graphs[i]), b = topology(clipboardGraph);
     const differences = Object.keys(a).filter(k => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
-    const topologyWarnings = [...native.graphs[i].warnings, ...clipboard.graphs[0].warnings];
+    const topologyWarnings = [...native.graphs[i].warnings, ...clipboardGraph.warnings];
     // Orphaned pins are graph defects, but matching orphaned flags are still
     // comparable evidence. Keep the warning without calling it a mismatch.
     const blockingWarnings = topologyWarnings.filter(w => w.code !== 'orphaned_pin');

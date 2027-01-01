@@ -10,6 +10,7 @@ import json
 import re
 import struct
 import subprocess
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -89,13 +90,27 @@ def main():
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--node', default='node')
     args = parser.parse_args()
-    cases = json.loads(args.manifest.read_text())['cases']
-    ids = [case['id'] for case in cases]
-    if not cases or len(ids) != len(set(ids)) or any(
-            not re.fullmatch(r'[a-zA-Z0-9_-]+', name) for name in ids):
-        parser.error('Cases need unique alphanumeric/dash/underscore IDs.')
-    args.out.mkdir(parents=True, exist_ok=False)
+    try:
+        manifest = json.loads(args.manifest.read_text())
+    except (OSError, ValueError) as error:
+        parser.error(f'Cannot read manifest: {error}')
+    cases = manifest.get('cases') if isinstance(manifest, dict) else None
+    if not isinstance(cases, list) or not cases:
+        parser.error('Manifest needs a nonempty cases array.')
+    ids = set()
+    for case in cases:
+        if not isinstance(case, dict) or not isinstance(case.get('id'), str):
+            parser.error('Manifest cases need a string ID.')
+        name = case['id']
+        if name in ids or not re.fullmatch(r'[a-zA-Z0-9_-]+', name):
+            parser.error('Cases need unique alphanumeric/dash/underscore IDs.')
+        if not isinstance(case.get('uasset'), str) or not case['uasset']:
+            parser.error(f'Manifest cases require a uasset path ({name}).')
+        if case.get('clipboard') is not None and not isinstance(case['clipboard'], str):
+            parser.error(f'Manifest cases require a string clipboard path ({name}).')
+        ids.add(name)
     binary = args.binary.resolve(strict=True)
+    args.out.mkdir(parents=True, exist_ok=False)
     version = execute([str(binary), '--version'], args.out, 'version')
     reader = Path(__file__).resolve().parents[2] / 'scripts/read-blueprint.mjs'
     report = {'created_at': datetime.now(timezone.utc).isoformat(),
@@ -114,9 +129,10 @@ def main():
                   'bp_inspect': execute([str(binary), '--json', str(path)], directory, 'binary')}
         decoded = read_json(record['bp_inspect'])
         if isinstance(decoded, dict):
-            record['bp_inspect'].update(functions=len(decoded.get('functions', [])),
-                                        exports=len(decoded.get('exports', [])),
-                                        diagnostics=decoded.get('diagnostics', []))
+            for key in ('functions', 'exports'):
+                entries = decoded.get(key)
+                record['bp_inspect'][key] = len(entries) if isinstance(entries, list) else None
+            record['bp_inspect']['diagnostics'] = decoded.get('diagnostics', [])
         binary_ok = (record['bp_inspect']['exit'] == 0 and isinstance(decoded, dict)
                      and isinstance(decoded.get('exports'), list) and bool(decoded['exports'])
                      and isinstance(decoded.get('functions'), list) and not decoded.get('diagnostics'))
@@ -155,4 +171,8 @@ def main():
 
 
 if __name__ == '__main__':
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except (OSError, ValueError) as error:
+        print(f'evaluate-uasset: {error}', file=sys.stderr)
+        raise SystemExit(2)

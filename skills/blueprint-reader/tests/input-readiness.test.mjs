@@ -51,3 +51,10 @@ test('files and saved sessions can supply the source; malformed attachments keep
   assert.ok(inputProblem({ files: Array(101).fill(file) }));
   assert.ok(inputProblem({ url: 'bad URL', files: [file] }));
 });
+
+test('readiness ignores fake boundaries inside quoted multiline comments', () => {
+  const header = 'Begin Object Class=/Script/BlueprintGraph.K2Node_Event Name="Real"';
+  const prefix = header + '\n NodeComment="line one\nEnd Object';
+  assert.equal(looksLikeBlueprint(prefix), false);
+  assert.equal(looksLikeBlueprint(prefix + '\nBegin Object\nline two"\nEnd Object'), true);
+});

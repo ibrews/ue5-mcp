@@ -132,3 +132,17 @@ test('local intake enforces origin/host and supports bounded briefs, inspection 
   const page = await fetch(origin); assert.match(page.headers.get('content-security-policy'), /frame-ancestors 'none'/);
   assert.match(await page.text(), /Copy AI brief/);
 });
+
+test('CLI reports malformed session documents and source records by name', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'blueprint-cli-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const path = join(dir, 'saved.json');
+  for (const [doc, message] of [[null, /Unsupported session format/],
+    [{ kind: 'blueprint-reader-session', schema_version: 1, sources: [null] }, /source text must be a string/]]) {
+    await writeFile(path, JSON.stringify(doc));
+    const result = spawnSync(process.execPath, ['scripts/read-blueprint.mjs', '--session', path], { encoding: 'utf8' });
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, message);
+  }
+});

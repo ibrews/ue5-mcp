@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      name="description"
+      content="Follow a real Unreal Blueprint from Create Widget to Add to Viewport. A free, interactive Blueprint Reader field guide from Alex Coulombe Presents."
+    />
+    <meta name="theme-color" content="#142f2e" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Follow the wires — Blueprint Reader</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./guide.css" />
+    <!-- guide-data -->
+    <script defer src="./guide.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#walkthrough">Skip to the walkthrough</a>
+    <header class="masthead">
+      <a class="brand" href="../" data-brand
+        ><img src="./favicon.svg" width="30" height="30" alt="" />Blueprint
+        Reader</a
+      ><span class="edition">FIELD NOTES / 001</span
+      ><a class="reader-link" href="../" data-reader
+        >Open the reader <span aria-hidden="true">↗</span></a
+      >
+    </header>
+    <main>
+      <section class="intro" aria-labelledby="page-title">
+        <div class="intro-copy">
+          <p class="eyebrow">AN INTERACTIVE FIELD GUIDE</p>
+          <h1 id="page-title">
+            Follow the wires.<br /><em>Find the widget.</em>
+          </h1>
+          <p class="lead">
+            An Unreal Blueprint is a visual program. Its connected boxes form a graph.
+            A widget is part of the game’s interface, like a menu.
+            Which widget does this graph ask Unreal to show?
+          </p>
+          <a class="start" href="#walkthrough"
+            >Start the walkthrough <span aria-hidden="true">↓</span></a
+          ><span class="duration">For offline use, keep the guide folder together and enable JavaScript.</span>
+        </div>
+        <figure class="overview">
+          <img
+            src="./graph-wide.jpg"
+            width="1920"
+            height="1200"
+            alt="Nicola’s dialogue Blueprint in BlueprintUE."
+          />
+          <figcaption>
+            <span class="source-dot"></span> BlueprintUE overview.<a
+              href="https://blueprintue.com/blueprint/6v52d8no/"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Nicola / Extended dialogue system ↗</a
+            >
+          </figcaption>
+          <div class="stats" aria-label="Reader counts for the full graph and this lesson">
+            <span><b data-stat="nodes">30</b>nodes</span
+            ><span><b data-stat="pins">107</b>pins</span
+            ><span><b>3</b>nodes in the lesson</span>
+          </div>
+        </figure>
+      </section>
+
+      <section
+        id="walkthrough"
+        tabindex="-1"
+        class="walkthrough"
+        aria-label="Guided graph investigation"
+      >
+        <nav class="steps" aria-label="Walkthrough steps">
+          <button type="button" data-step="0" aria-current="step">
+            <span>01</span>Start</button
+          ><button type="button" data-step="1"><span>02</span>Create</button
+          ><button type="button" data-step="2"><span>03</span>Store</button
+          ><button type="button" data-step="3"><span>04</span>Target</button
+          ><button type="button" data-step="4">
+            <span>05</span>Ask
+          </button>
+        </nav>
+        <div class="lesson">
+          <div class="narrative">
+            <p class="lesson-index" id="lesson-index">01 / 05</p>
+            <div id="step-copy" aria-live="polite" aria-atomic="true">
+              <h2 id="step-title">Which widget does Add to Viewport use?</h2>
+              <p id="step-text">
+                Start at Target on Add to Viewport. Use the DATA rows under Follow a wire to trace it back to Create Widget.
+              </p>
+            </div>
+            <div class="takeaway">
+              <span>WHAT TO CHECK</span>
+              <p id="takeaway"></p>
+            </div>
+            <p class="quiet" id="static-note">
+              Elsewhere in the graph the reader found one call to ForEachLoop,
+              a tool for repeating steps for each item in a list. Its definition is missing
+              from this export. The wiring alone cannot tell us what ran.
+            </p>
+            <div class="lesson-controls">
+              <button type="button" id="previous" disabled aria-label="Previous step">
+                ←</button
+              ><span id="progress">Step 1 of 5</span
+              ><button type="button" id="next">
+                Next <span aria-hidden="true">→</span>
+              </button>
+            </div>
+          </div>
+          <div class="visual">
+            <div class="visual-heading">
+              <span class="eyebrow">THREE NODES</span>
+              <div class="view-switch" role="group" aria-label="Graph view">
+                <button type="button" id="view-diagram" aria-pressed="true">
+                  Readable view</button
+                ><button type="button" id="view-original" aria-pressed="false">
+                  Original capture
+                </button>
+              </div>
+            </div>
+            <div
+              id="diagram"
+              role="group"
+              class="diagram"
+              aria-label="Three nodes, with the four wires between them"
+            >
+              <svg class="wires" aria-hidden="true"></svg>
+              <button type="button" class="node create" data-node="0">
+                <span class="node-kicker">01 / CREATE</span
+                ><strong>Create Widget</strong
+                ><span class="pin exec"
+                  ><i></i>execute
+                  <span
+                    >then
+                    <i data-pin="K2Node_CreateWidget_1.then"></i></span></span
+                ><span class="pin data"
+                  ><i></i>Class
+                  <span
+                    >Return Value
+                    <i
+                      data-pin="K2Node_CreateWidget_1.ReturnValue"
+                    ></i></span></span
+                ><span class="node-value">UI_HIRED_C</span>
+              </button>
+              <button type="button" class="node store" data-node="1">
+                <span class="node-kicker">02 / STORE</span
+                ><strong>Set Hired</strong
+                ><span class="pin exec"
+                  ><i data-pin="K2Node_VariableSet_5.execute"></i>execute
+                  <span
+                    >then
+                    <i data-pin="K2Node_VariableSet_5.then"></i></span></span
+                ><span class="pin data"
+                  ><i data-pin="K2Node_VariableSet_5.Hired"></i>Hired
+                  <span
+                    >Output_Get
+                    <i
+                      data-pin="K2Node_VariableSet_5.Output_Get"
+                    ></i></span></span
+                ><span class="node-value">object reference</span>
+              </button>
+              <button type="button" class="node display" data-node="2">
+                <span class="node-kicker">03 / TARGET</span
+                ><strong>Add to Viewport</strong
+                ><span class="pin exec"
+                  ><i data-pin="K2Node_CallFunction_6.execute"></i>execute
+                  <span>then <i></i></span></span
+                ><span class="pin data"
+                  ><i data-pin="K2Node_CallFunction_6.self"></i>Target (self)</span
+                ><span class="node-value">ZOrder default · 0</span>
+              </button>
+            </div>
+            <figure id="original" class="original" hidden>
+              <div class="capture">
+                <img
+                  src="./graph-ui-chain.jpg"
+                  width="1920"
+                  height="1200"
+                  alt="White wires connect Create Widget, Set Hired and Add to Viewport in that order. The blue wire from Set Hired ends at Target."
+                /><span class="capture-focus" aria-hidden="true"></span>
+              </div>
+              <figcaption>
+                BlueprintUE, 27 October 2026. Look in the gold box for Create UI HIRED C Widget,
+                SET with the Hired pin, and Add To Viewport. The guide calls the first two boxes Create Widget and Set Hired.
+                <a
+                  href="./graph-ui-chain.jpg"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >Open full-size capture ↗</a
+                >
+              </figcaption>
+            </figure>
+            <div class="legend" id="legend">
+              <span><i class="exec-swatch"></i>Exec · call order</span
+              ><span><i class="data-swatch"></i>Data · widget reference</span>
+            </div>
+            <p class="diagram-note" id="diagram-note">
+              Select a box to highlight its connections. In Follow a wire, each row runs from an output (what a node sends) to an input (what the next node receives).
+              Node.Pin means the box name followed by the pin name from Unreal’s text export.
+              Choose either end to see its type and unique identifier (PinId).
+            </p>
+            <div class="evidence-panel">
+              <div class="evidence-heading">
+                <h2>Follow a wire</h2>
+                <span id="evidence-count">4 wires in this view</span>
+              </div>
+              <div id="connections" class="connections"></div>
+              <details id="pin-details">
+                <summary>Node IDs and pin details from the export</summary>
+                <pre id="pin-text" tabindex="0" aria-label="Exported pin details"></pre>
+              </details>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="handoff" id="handoff" aria-labelledby="handoff-title">
+        <div>
+          <p class="eyebrow">FROM READING TO REASONING</p>
+          <h2 id="handoff-title">
+            What if this path<br /><em>runs twice?</em>
+          </h2>
+          <p>
+            The prompt is a question for an AI assistant. It includes the four connections
+            and the reader’s summary of the full graph. The summary describes possible actions.
+            Its commands are for the command-line reader. Review the text before sharing it.
+          </p>
+          <div class="handoff-actions">
+            <button type="button" class="start" id="copy-prompt">
+              Copy the evidence + prompt
+              <span aria-hidden="true">↗</span></button
+            ><button type="button" class="text-button" id="save-prompt">
+              Save as text
+            </button>
+          </div>
+          <p
+            id="copy-status"
+            class="copy-status"
+            role="status"
+            aria-live="polite"
+          ></p>
+          <a class="import-link" data-reader href="../?example=dialogue"
+            >Fill in the source link in the reader →</a
+          >
+          <p class="quiet">
+            Keep the built guide folder together and open its index.html to use the lesson offline.
+            External websites need internet access.
+            <span id="reader-note">When the guide is hosted with the reader, the link fills in the example URL. Choose Read Blueprint to request it online.</span>
+          </p>
+        </div>
+        <div class="prompt-card">
+          <span class="prompt-label">THE NEXT QUESTION</span>
+          <blockquote>
+            “If this path runs twice, what should I inspect to find out whether
+            two widgets can be created?”
+          </blockquote>
+          <div class="prompt-includes">
+            <span>01 <b>Ask one question</b></span
+            ><span>02 <b>Attach the relevant evidence</b></span
+            ><span>03 <b>Name what still needs a test</b></span>
+          </div>
+          <details>
+            <summary>Read the full prompt before copying</summary>
+            <label class="sr-only" for="prompt-text"
+              >Full evidence and prompt</label
+            ><textarea
+              id="prompt-text"
+              readonly
+              rows="12"
+              spellcheck="false"
+            ></textarea>
+          </details>
+        </div>
+      </section>
+      <section class="provenance" aria-label="Evidence and attribution">
+        <p>
+          <strong>About this example.</strong> The Blueprint is
+          <a
+            href="https://blueprintue.com/blueprint/6v52d8no/"
+            target="_blank"
+            rel="noopener noreferrer"
+            >Extended dialogue system by Nicola</a
+          >. The images show the original graph on BlueprintUE.
+          The readable diagram simplifies it. The reader extracted pin details
+          from the text export for these three boxes. The original Blueprint remains its author’s work. The
+          full source is not included.
+        </p>
+        <p>
+          Evidence snapshot dated <time datetime="2026-10-29">29 October 2026</time>.
+          The reader counted nodes and pins across the full graph. Only wires between the three lesson nodes appear in the readable diagram.
+          <a href="#pin-details" id="show-evidence">Inspect all three nodes and their pins ↑</a>
+        </p>
+      </section>
+    </main>
+    <footer>
+      <a class="brand" href="../" data-brand>Blueprint Reader</a
+      ><span
+        >Free core. Open source.
+        <a
+          href="https://alexcoulombepresents.com"
+          target="_blank"
+          rel="noopener noreferrer"
+          >Alex Coulombe Presents ↗</a
+        ></span
+      >
+    </footer>
+    <noscript
+      ><p class="no-script">
+        Enable JavaScript to use the walkthrough, inspect pins and copy the prompt. You can also <a href="https://blueprintue.com/blueprint/6v52d8no/"
+          >open the original Blueprint</a
+        >.
+      </p></noscript
+    >
+  </body>
+</html>

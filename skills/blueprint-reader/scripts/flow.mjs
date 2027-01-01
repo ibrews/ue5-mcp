@@ -1,4 +1,4 @@
-import { selectGraphs } from './report.mjs';
+import { selectGraphs, pinKey } from './report.mjs';
 
 // Expression rendering and entry/input labels adapt the useful interface of
 // AgileLens/agile-lens-kb scripts/bp-t3d/bpt3d.py (d87391c42a). Execution stays
@@ -12,13 +12,13 @@ export function flow(bundle, { graph, limit = 80 } = {}) {
     const incoming = new Map(), outgoing = new Map();
     for (const e of g.edges) {
       if (e.kind === 'data') {
-        const k = `${e.to.node}/${e.to.pin}`;
+        const k = pinKey(e.to.node, e.to.pin);
         incoming.set(k, [...(incoming.get(k) || []), e]);
       } else outgoing.set(e.from.node, [...(outgoing.get(e.from.node) || []), e]);
     }
     let expansions = 0;
     function input(n, p, depth, seen) {
-      const edges = incoming.get(`${n.id}/${p.id}`) || [];
+      const edges = incoming.get(pinKey(n.id, p.id)) || [];
       if (edges.length) return edges.slice(0, 4).map(e => expression(e.from, depth, seen)).join(' | ') + (edges.length > 4 ? ' | …[more inputs]' : '');
       return short(p.default_text ?? p.default_object ?? (p.default_value === null ? '<unset>' : JSON.stringify(short(p.default_value))));
     }
@@ -27,7 +27,7 @@ export function flow(bundle, { graph, limit = 80 } = {}) {
       return pins.slice(0, 16).map(p => `${short(p.name)}=${input(n, p, depth, seen)}`).join(', ') + (pins.length > 16 ? ', …[more pins; inspect JSON]' : '');
     }
     function expression(e, depth = 0, seen = new Set()) {
-      const n = nodes.get(e.node), p = n?.pins.find(p => p.id === e.pin), key = `${e.node}/${e.pin}`;
+      const n = nodes.get(e.node), p = n?.pins.find(p => p.id === e.pin), key = pinKey(e.node, e.pin);
       if (!n || !p) return `[missing ${key}]`;
       if (++expansions > 100 || depth >= 6 || seen.has(key)) return `[${short(n.id)}].${short(p.name)}`;
       const next = new Set([...seen, key]);

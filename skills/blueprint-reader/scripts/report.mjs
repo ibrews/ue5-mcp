@@ -1,6 +1,7 @@
 const inline = s => String(s).replace(/[\r\n]+/g, ' ').replace(/`/g, "'").replace(/\|/g, '\\|');
 const code = s => '`' + inline(s) + '`';
 const short = s => s.split(/[./:]/).at(-1);
+export const pinKey = (node, pin) => JSON.stringify([node, pin]);
 const endpoint = (g, e) => {
   const n = g.nodes.find(n => n.id === e.node), p = n?.pins.find(p => p.id === e.pin);
   return `${e.node}.${p?.name || p?.id || e.pin}`;
